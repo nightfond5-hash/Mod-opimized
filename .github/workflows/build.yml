@@ -1,0 +1,35 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Build mod
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $mc = '1.21.11'
+          $mods = 'sodium','lithium','ferrite-core','entityculling'
+          $ua = @{ 'User-Agent' = 'JustHope-Optimization-Builder/1.0' }
+          Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+
+          New-Item downloads -ItemType Directory -Force | Out-Null
+          foreach ($m in $mods) {
+              $url = "https://api.modrinth.com/v2/project/$m/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22$mc%22%5D"
+              $all = Invoke-RestMethod $url -Headers $ua
+              $list = @($all | ForEach-Object { $_ })
+              if ($list.Count -eq 0) { throw "No $m version for Minecraft $mc" }
+              $v = $list | Where-Object { $_.version_type -eq 'release' } | Select-Object -First 1
+              if (-not $v) { $v = $list[0] }
+              $f = $v.files | Where-Object { $_.primary } | Select-Object -First 1
+              if (-not $f) { $f = $v.files[0] }
+              Write-Host "Downloading $($f.filename)"
+              Invoke-WebRequest $f.url -OutFile "downloads\$m.jar" -Headers $ua -UseBasicParsing
